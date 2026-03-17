@@ -82,6 +82,34 @@ pixi run ros2 run aic_model aic_model --ros-args -p use_sim_time:=true -p policy
 
 ---
 
+### 4. TeacherPolicy - Verified Ground Truth Teacher
+
+A more robust ground-truth teacher intended for demonstration collection. Like
+`CheatCode`, it requires `ground_truth:=true`, but it adds explicit approach /
+pre-align / insert phases, bounded retries, insertion-event verification, and
+rollout logging for later dataset conversion.
+
+**Purpose:** Generate high-quality, verified-success rollouts for imitation learning.
+
+**Launch simulation *with ground truth*:**
+```bash
+/entrypoint.sh ground_truth:=true start_aic_engine:=true
+```
+
+**Run the policy:**
+```bash
+pixi run ros2 run aic_model aic_model --ros-args -p use_sim_time:=true -p policy:=aic_example_policies.ros.TeacherPolicy
+```
+
+**Rollout logs:**
+- Default output directory: `/tmp/aic_teacher_rollouts`
+- Override with `AIC_TEACHER_LOG_DIR=/path/to/logs`
+- Set `AIC_TEACHER_LOG_IMAGES=1` to include camera image metadata in step logs
+
+**Source:** [`TeacherPolicy.py`](./aic_example_policies/ros/TeacherPolicy.py)
+
+---
+
 ## Scoring Examples
 
 For expected scoring results and reproducible test commands for each policy, see the [Scoring Test & Evaluation Guide](../../docs/scoring_tests.md).
