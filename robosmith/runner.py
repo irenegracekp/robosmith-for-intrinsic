@@ -20,11 +20,11 @@ import yaml
 
 from db import get_conn
 
-AIC_REPO = os.path.expanduser("~/instrinsic_challenge/ws_aic/src/aic")
-AIC_RESULTS_BASE = os.path.expanduser("~/aic_results")
-ROBOSMITH_DIR = os.path.join(AIC_REPO, "robosmith")
-RUN_ENGINE_SH = os.path.join(ROBOSMITH_DIR, "run_engine.sh")
-RUN_POLICY_SH = os.path.join(ROBOSMITH_DIR, "run_policy.sh")
+ROBOSMITH_DIR = Path(__file__).resolve().parent
+AIC_REPO = ROBOSMITH_DIR.parent
+AIC_RESULTS_BASE = Path.home() / "aic_results"
+RUN_ENGINE_SH = ROBOSMITH_DIR / "run_engine.sh"
+RUN_POLICY_SH = ROBOSMITH_DIR / "run_policy.sh"
 DOCKER_BIN = "/usr/bin/docker"
 
 # Strip ANSI escape codes from log lines
@@ -221,7 +221,7 @@ async def _run_eval(run_id: str, policy: str, params: dict[str, str], results_di
 def create_run(policy: str, params: dict, note: Optional[str], triggered_by: str) -> str:
     run_id = str(uuid.uuid4())
     git_hash, git_branch = _git_info()
-    results_dir = os.path.join(AIC_RESULTS_BASE, run_id)
+    results_dir = str(AIC_RESULTS_BASE / run_id)
 
     with get_conn() as conn:
         conn.execute(

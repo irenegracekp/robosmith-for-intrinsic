@@ -10,13 +10,13 @@ These must already be set up on the host machine before RoboSmith will work.
 
 ### 1. AIC workspace
 
-The AIC workspace must be checked out at:
-```
-~/instrinsic_challenge/ws_aic/src/aic/
-```
-And the pixi environment must be installed:
+RoboSmith discovers the AIC repo root from its own location, so it can run from
+any checkout path as long as the `robosmith/` directory lives inside the AIC
+repository. Set `AIC_REPO` to your checkout root and install the pixi
+environment:
 ```bash
-cd ~/instrinsic_challenge/ws_aic/src/aic
+export AIC_REPO="$(git rev-parse --show-toplevel)"
+cd "$AIC_REPO"
 ~/.pixi/bin/pixi install
 ```
 
@@ -72,7 +72,7 @@ docker start aic_eval
 xhost +local:docker
 
 # 3. Start RoboSmith
-cd ~/instrinsic_challenge/ws_aic/src/aic/robosmith
+cd "$AIC_REPO/robosmith"
 python server.py
 ```
 
@@ -134,7 +134,8 @@ Each run's results (including `scoring.yaml` and ROS bags) are saved to:
 Only needed if you change any file under `frontend/src/`:
 
 ```bash
-cd ~/instrinsic_challenge/ws_aic/src/aic/robosmith/frontend
+export AIC_REPO="${AIC_REPO:-$(git rev-parse --show-toplevel)}"
+cd "$AIC_REPO/robosmith/frontend"
 export NVM_DIR="$HOME/.nvm" && source "$NVM_DIR/nvm.sh"
 npm run build
 ```
