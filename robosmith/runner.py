@@ -123,11 +123,13 @@ def _cleanup_container():
         capture_output=True,
     )
     # Also kill via host pkill in case the container uses host PID namespace
-    subprocess.run(
-        ["sudo", "pkill", "-9", "-f",
-         "/ws_aic/install|gz sim|rmw_zenohd|ros2 launch aic_bringup|ros2 run rmw_zenoh"],
-        capture_output=True,
+    host_pkill_pattern = (
+        "/ws_aic/install|gz sim|rmw_zenohd|ros2 launch aic_bringup|ros2 run rmw_zenoh"
     )
+    host_pkill_cmd = ["pkill", "-9", "-f", host_pkill_pattern]
+    result = subprocess.run(host_pkill_cmd, capture_output=True)
+    if result.returncode not in (0, 1):
+        subprocess.run(["sudo", "-n", *host_pkill_cmd], capture_output=True)
     import time; time.sleep(15)
 
 
@@ -154,23 +156,23 @@ async def _run_eval(run_id: str, policy: str, params: dict[str, str], results_di
         "SHOW_RVIZ":   "true" if s.get("show_rviz")   else "false",
     }
 
-    # Use shell scripts so the commands run in the same environment as a manual terminal
-    engine_cmd = [RUN_ENGINE_SH, results_dir]
-    policy_cmd = [RUN_POLICY_SH, policy, *extra_ros_args]
-
-    engine_cmd_str = " ".join(engine_cmd)
-    policy_cmd_str = " ".join(policy_cmd)
-
-    with get_conn() as conn:
-        conn.execute(
-            "UPDATE runs SET engine_cmd=?, policy_cmd=? WHERE id=?",
-            (engine_cmd_str, policy_cmd_str, run_id),
-        )
-
-    _insert_log(run_id, "engine", f"[robosmith] Starting engine: {engine_cmd_str}")
-    _insert_log(run_id, "policy", f"[robosmith] Starting policy: {policy_cmd_str}")
-
     try:
+        # Use shell scripts so the commands run in the same environment as a manual terminal
+        engine_cmd = [str(RUN_ENGINE_SH), results_dir]
+        policy_cmd = [str(RUN_POLICY_SH), policy, *extra_ros_args]
+
+        engine_cmd_str = " ".join(engine_cmd)
+        policy_cmd_str = " ".join(policy_cmd)
+
+        with get_conn() as conn:
+            conn.execute(
+                "UPDATE runs SET engine_cmd=?, policy_cmd=? WHERE id=?",
+                (engine_cmd_str, policy_cmd_str, run_id),
+            )
+
+        _insert_log(run_id, "engine", f"[robosmith] Starting engine: {engine_cmd_str}")
+        _insert_log(run_id, "policy", f"[robosmith] Starting policy: {policy_cmd_str}")
+
         engine_proc = await asyncio.create_subprocess_exec(
             *engine_cmd,
             stdout=asyncio.subprocess.PIPE,
