@@ -49,3 +49,9 @@ class CompareResponse(BaseModel):
     git_diff: Optional[str]
     metrics_a: dict[str, TrialMetrics]
     metrics_b: dict[str, TrialMetrics]
+
+
+class ControlResponse(BaseModel):
+    ok: bool = True
+    affected_run_ids: list[str] = []
+    message: str

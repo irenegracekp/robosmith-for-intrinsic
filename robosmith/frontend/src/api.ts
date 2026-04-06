@@ -77,6 +77,12 @@ export interface Settings {
   show_rviz: boolean;
 }
 
+export interface ControlResponse {
+  ok: boolean;
+  affected_run_ids: string[];
+  message: string;
+}
+
 export async function getSettings(): Promise<Settings> {
   const r = await fetch(`${BASE}/settings`);
   return r.json();
@@ -88,6 +94,16 @@ export async function updateSettings(s: Partial<Settings>): Promise<Settings> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(s),
   });
+  return r.json();
+}
+
+export async function stopRuns(): Promise<ControlResponse> {
+  const r = await fetch(`${BASE}/control/stop`, { method: "POST" });
+  return r.json();
+}
+
+export async function cleanupRuntime(): Promise<ControlResponse> {
+  const r = await fetch(`${BASE}/control/cleanup`, { method: "POST" });
   return r.json();
 }
 

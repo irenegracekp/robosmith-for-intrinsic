@@ -25,7 +25,25 @@
 .btn-primary { background: #6366f1; color: white; }
 .btn-secondary { background: #1e2130; color: #94a3b8; }
 .btn-danger { background: #7f1d1d; color: #fca5a5; }
+.btn-warning { background: #78350f; color: #fdba74; }
 .btn-sm { padding: 4px 10px; font-size: 12px; }
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #1a1d27;
+  border-bottom: 1px solid #1e2130;
+  color: #cbd5e1;
+  font-size: 12px;
+}
 
 .main {
   display: flex;

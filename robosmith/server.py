@@ -19,6 +19,7 @@ from routes.trigger import router as trigger_router
 from routes.logs import router as logs_router
 from routes.compare import router as compare_router
 from routes.settings import router as settings_router
+from routes.control import router as control_router
 
 FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
 
@@ -36,6 +37,7 @@ app.include_router(trigger_router)
 app.include_router(logs_router)
 app.include_router(compare_router)
 app.include_router(settings_router)
+app.include_router(control_router)
 
 # Serve built frontend if it exists
 if FRONTEND_DIST.exists():

@@ -26,6 +26,9 @@ AIC_RESULTS_BASE = Path.home() / "aic_results"
 RUN_ENGINE_SH = ROBOSMITH_DIR / "run_engine.sh"
 RUN_POLICY_SH = ROBOSMITH_DIR / "run_policy.sh"
 DOCKER_BIN = "/usr/bin/docker"
+HOST_PROCESS_PATTERN = (
+    "/ws_aic/install|gz sim|rmw_zenohd|ros2 launch aic_bringup|ros2 run rmw_zenoh|rviz2"
+)
 
 # Strip ANSI escape codes from log lines
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[mK]")
@@ -112,6 +115,12 @@ async def _stream_process(proc: asyncio.subprocess.Process, run_id: str, source:
 
 def _cleanup_container():
     """Kill any leftover ROS2/Gazebo/Zenoh processes from previous sessions."""
+    _cleanup_container_processes()
+    _cleanup_host_processes(wait_seconds=15)
+
+
+def _cleanup_container_processes():
+    """Kill leftover container-side processes from previous sessions."""
     # Kill aic_model inside the container — killing 'docker exec' does NOT kill
     # the process it spawned inside the container; it keeps running as an orphan.
     subprocess.run(
@@ -122,15 +131,61 @@ def _cleanup_container():
         [DOCKER_BIN, "exec", "aic_eval", "pkill", "-9", "-f", "pixi"],
         capture_output=True,
     )
-    # Also kill via host pkill in case the container uses host PID namespace
-    host_pkill_pattern = (
-        "/ws_aic/install|gz sim|rmw_zenohd|ros2 launch aic_bringup|ros2 run rmw_zenoh"
-    )
-    host_pkill_cmd = ["pkill", "-9", "-f", host_pkill_pattern]
+
+
+def _cleanup_host_processes(wait_seconds: int = 0):
+    """Kill leftover host-side processes, falling back to non-interactive sudo if needed."""
+    host_pkill_cmd = ["pkill", "-9", "-f", HOST_PROCESS_PATTERN]
     result = subprocess.run(host_pkill_cmd, capture_output=True)
     if result.returncode not in (0, 1):
         subprocess.run(["sudo", "-n", *host_pkill_cmd], capture_output=True)
-    import time; time.sleep(15)
+    if wait_seconds:
+        import time
+
+        time.sleep(wait_seconds)
+
+
+def _stop_container():
+    subprocess.run([DOCKER_BIN, "stop", "aic_eval"], capture_output=True)
+
+
+def _active_run_ids() -> list[str]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id FROM runs WHERE status IN ('running', 'pending') ORDER BY created_at DESC"
+        ).fetchall()
+    return [row["id"] for row in rows]
+
+
+def _mark_runs_failed(run_ids: list[str], message: str):
+    if not run_ids:
+        return
+
+    with get_conn() as conn:
+        conn.executemany(
+            "UPDATE runs SET status='failed' WHERE id=? AND status IN ('running', 'pending')",
+            [(run_id,) for run_id in run_ids],
+        )
+
+    for run_id in run_ids:
+        _insert_log(run_id, "engine", message)
+
+
+def stop_active_runs() -> list[str]:
+    run_ids = _active_run_ids()
+    _mark_runs_failed(run_ids, "[robosmith] Stop requested by user.")
+    _stop_container()
+    _cleanup_host_processes()
+    return run_ids
+
+
+def cleanup_runtime() -> list[str]:
+    run_ids = _active_run_ids()
+    _mark_runs_failed(run_ids, "[robosmith] Cleanup requested by user.")
+    _stop_container()
+    _cleanup_container_processes()
+    _cleanup_host_processes()
+    return run_ids
 
 
 async def _run_eval(run_id: str, policy: str, params: dict[str, str], results_dir: str):
