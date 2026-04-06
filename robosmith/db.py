@@ -21,6 +21,7 @@ def init_db():
             );
             INSERT OR IGNORE INTO settings (key, value) VALUES ('show_gazebo', 'false');
             INSERT OR IGNORE INTO settings (key, value) VALUES ('show_rviz', 'false');
+            INSERT OR IGNORE INTO settings (key, value) VALUES ('ground_truth', 'true');
         """)
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS runs (

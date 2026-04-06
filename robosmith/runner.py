@@ -209,6 +209,7 @@ async def _run_eval(run_id: str, policy: str, params: dict[str, str], results_di
         **os.environ,
         "SHOW_GAZEBO": "true" if s.get("show_gazebo") else "false",
         "SHOW_RVIZ":   "true" if s.get("show_rviz")   else "false",
+        "GROUND_TRUTH": "true" if s.get("ground_truth", True) else "false",
     }
 
     try:

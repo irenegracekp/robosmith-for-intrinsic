@@ -75,6 +75,7 @@ export async function triggerRun(req: TriggerRequest): Promise<{ run_id: string 
 export interface Settings {
   show_gazebo: boolean;
   show_rviz: boolean;
+  ground_truth: boolean;
 }
 
 export interface ControlResponse {
