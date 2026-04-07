@@ -59,12 +59,10 @@ def _build_failure_hotspot(run_summary: dict[str, TrialSummary], verdict: str) -
     if not worst_summary or not worst_trial or not worst_tier:
         return None
 
-    if worst_summary.severity == "warning":
-        if worst_summary.message:
-            return f"{worst_summary.message} ({worst_trial}/{worst_tier})"
-        return f"Needs attention in {worst_trial}/{worst_tier}"
     if worst_summary.message:
         return f"{worst_summary.message} ({worst_trial}/{worst_tier})"
+    if worst_summary.severity == "warning":
+        return f"Needs attention in {worst_trial}/{worst_tier}"
     return f"Fails at {worst_trial}/{worst_tier}"
 
 
@@ -138,6 +136,23 @@ def _get_params(conn, run_id: str) -> dict:
     return {r["key"]: r["value"] for r in rows}
 
 
+def _params_by_run(conn, run_ids: list[str]) -> dict[str, dict[str, str]]:
+    if not run_ids:
+        return {}
+
+    placeholders = ",".join("?" for _ in run_ids)
+    rows = conn.execute(
+        f"""SELECT run_id, key, value
+            FROM run_params
+            WHERE run_id IN ({placeholders})""",
+        run_ids,
+    ).fetchall()
+    params: dict[str, dict[str, str]] = {run_id: {} for run_id in run_ids}
+    for row in rows:
+        params[row["run_id"]][row["key"]] = row["value"]
+    return params
+
+
 def _get_metrics(conn, run_id: str) -> dict[str, TrialMetrics]:
     rows = conn.execute(
         "SELECT trial, tier, score, message, categories FROM run_metrics WHERE run_id=?",
@@ -168,17 +183,17 @@ def list_runs():
             "SELECT * FROM runs ORDER BY created_at DESC"
         ).fetchall()
         run_ids = [row["id"] for row in rows]
+        params_by_run = _params_by_run(conn, run_ids)
         summaries = _summaries_by_run(conn, run_ids)
         result = []
         for row in rows:
-            params = _get_params(conn, row["id"])
             metrics_summary, summary_verdict, failure_hotspot = summaries.get(
                 row["id"], ({}, "missing", None)
             )
             result.append(
                 _row_to_summary(
                     row,
-                    params,
+                    params_by_run.get(row["id"], {}),
                     metrics_summary=metrics_summary,
                     summary_verdict=summary_verdict,
                     failure_hotspot=failure_hotspot,
