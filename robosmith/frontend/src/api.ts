@@ -9,6 +9,23 @@ export interface Run {
   note: string | null;
   total_score: number | null;
   params: Record<string, string>;
+  metrics_summary: Record<string, TrialSummary>;
+  failure_hotspot: string | null;
+  summary_verdict: SummarySeverity;
+}
+
+export type SummarySeverity = "missing" | "success" | "warning" | "failed";
+
+export interface TierSummary {
+  score: number | null;
+  message: string | null;
+  severity: SummarySeverity;
+}
+
+export interface TrialSummary {
+  tier_1: TierSummary | null;
+  tier_2: TierSummary | null;
+  tier_3: TierSummary | null;
 }
 
 export interface TierMetric {
