@@ -9,6 +9,23 @@ export interface Run {
   note: string | null;
   total_score: number | null;
   params: Record<string, string>;
+  metrics_summary: Record<string, TrialSummary>;
+  failure_hotspot: string | null;
+  summary_verdict: SummarySeverity;
+}
+
+export type SummarySeverity = "missing" | "success" | "warning" | "failed";
+
+export interface TierSummary {
+  score: number | null;
+  message: string | null;
+  severity: SummarySeverity;
+}
+
+export interface TrialSummary {
+  tier_1: TierSummary | null;
+  tier_2: TierSummary | null;
+  tier_3: TierSummary | null;
 }
 
 export interface TierMetric {
@@ -75,6 +92,13 @@ export async function triggerRun(req: TriggerRequest): Promise<{ run_id: string 
 export interface Settings {
   show_gazebo: boolean;
   show_rviz: boolean;
+  ground_truth: boolean;
+}
+
+export interface ControlResponse {
+  ok: boolean;
+  affected_run_ids: string[];
+  message: string;
 }
 
 export async function getSettings(): Promise<Settings> {
@@ -88,6 +112,16 @@ export async function updateSettings(s: Partial<Settings>): Promise<Settings> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(s),
   });
+  return r.json();
+}
+
+export async function stopRuns(): Promise<ControlResponse> {
+  const r = await fetch(`${BASE}/control/stop`, { method: "POST" });
+  return r.json();
+}
+
+export async function cleanupRuntime(): Promise<ControlResponse> {
+  const r = await fetch(`${BASE}/control/cleanup`, { method: "POST" });
   return r.json();
 }
 

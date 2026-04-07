@@ -6,7 +6,11 @@ interface Props {
 }
 
 export default function SettingsPanel({ onClose }: Props) {
-  const [settings, setSettings] = useState<Settings>({ show_gazebo: false, show_rviz: false });
+  const [settings, setSettings] = useState<Settings>({
+    show_gazebo: false,
+    show_rviz: false,
+    ground_truth: true,
+  });
 
   useEffect(() => {
     getSettings().then(setSettings);
@@ -29,6 +33,11 @@ export default function SettingsPanel({ onClose }: Props) {
           These settings apply to the next run. Turning on displays requires a desktop session with $DISPLAY set.
         </p>
         {([
+          {
+            key: "ground_truth" as const,
+            label: "Ground truth",
+            desc: "Launch the environment with ground_truth:=true",
+          },
           { key: "show_gazebo" as const, label: "Gazebo GUI", desc: "Opens the 3D simulation window" },
           { key: "show_rviz"   as const, label: "RViz",       desc: "Opens the robot visualizer" },
         ]).map(({ key, label, desc }) => (

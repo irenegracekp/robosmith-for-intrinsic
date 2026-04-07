@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Run, deleteRun } from "../api";
+import { Run, TrialSummary, TierSummary, SummarySeverity, deleteRun } from "../api";
 
 interface Props {
   runs: Run[];
@@ -8,6 +8,8 @@ interface Props {
   onCompare: (a: string, b: string) => void;
   onDelete: () => void;
 }
+
+const TRIAL_ORDER = ["trial_1", "trial_2", "trial_3"] as const;
 
 function scoreBadge(score: number | null) {
   if (score === null) return <span className="score-badge score-none">—</span>;
@@ -36,13 +38,62 @@ function relTime(iso: string) {
   return `${Math.round(diff / 86400)}d ago`;
 }
 
+function verdictTone(verdict: SummarySeverity | null | undefined) {
+  switch (verdict) {
+    case "success":
+      return "severity-success";
+    case "warning":
+      return "severity-warning";
+    case "failed":
+      return "severity-failed";
+    default:
+      return "severity-missing";
+  }
+}
+
+function verdictLabel(verdict: SummarySeverity | null | undefined) {
+  switch (verdict) {
+    case "success":
+      return "Healthy";
+    case "warning":
+      return "Needs attention";
+    case "failed":
+      return "Failure detected";
+    default:
+      return "No score yet";
+  }
+}
+
+function tierChip(label: string, tier: TierSummary | null | undefined) {
+  const tone = verdictTone(tier?.severity);
+  return (
+    <div className={`tier-chip ${tone}`} title={tier?.message || `${label} has no message`}>
+      <span className="tier-chip-label">{label}</span>
+      <span className="tier-chip-score">{tier?.score !== null && tier?.score !== undefined ? tier.score.toFixed(1) : "—"}</span>
+    </div>
+  );
+}
+
+function trialCard(trialKey: string, trial: TrialSummary | null | undefined) {
+  return (
+    <div key={trialKey} className="trial-card">
+      <div className="trial-card-title">{trialKey.replace("_", " ").replace("trial", "Trial")}</div>
+      <div className="trial-chip-row">
+        {tierChip("T1", trial?.tier_1)}
+        {tierChip("T2", trial?.tier_2)}
+        {tierChip("T3", trial?.tier_3)}
+      </div>
+    </div>
+  );
+}
+
 export default function RunTable({ runs, selectedId, onSelect, onCompare, onDelete }: Props) {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [sortKey, setSortKey] = useState<"created_at" | "total_score">("created_at");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
 
   const toggle = (id: string) => {
-    setChecked(prev => {
+    setChecked((prev) => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
@@ -50,98 +101,97 @@ export default function RunTable({ runs, selectedId, onSelect, onCompare, onDele
   };
 
   const sorted = [...runs].sort((a, b) => {
-    const av = sortKey === "total_score" ? (a.total_score ?? -999) : a.created_at;
-    const bv = sortKey === "total_score" ? (b.total_score ?? -999) : b.created_at;
+    const av = sortKey === "total_score" ? a.total_score ?? -999 : a.created_at;
+    const bv = sortKey === "total_score" ? b.total_score ?? -999 : b.created_at;
     return av < bv ? sortDir : -sortDir;
   });
 
   const handleSort = (key: typeof sortKey) => {
-    if (key === sortKey) setSortDir(d => (d === 1 ? -1 : 1));
-    else { setSortKey(key); setSortDir(-1); }
+    if (key === sortKey) setSortDir((d) => (d === 1 ? -1 : 1));
+    else {
+      setSortKey(key);
+      setSortDir(-1);
+    }
   };
 
   const checkedArr = [...checked];
 
   return (
-    <div style={{ padding: "16px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-        <span style={{ fontWeight: 600, color: "#94a3b8" }}>
+    <div className="run-table-shell">
+      <div className="run-table-toolbar">
+        <span className="run-count">
           {runs.length} run{runs.length !== 1 ? "s" : ""}
         </span>
-        {checkedArr.length === 2 && (
-          <button className="btn-primary btn-sm" onClick={() => onCompare(checkedArr[0], checkedArr[1])}>
-            Compare selected
+        <div className="run-toolbar-actions">
+          <button className="btn-secondary btn-sm" onClick={() => handleSort("created_at")}>
+            Time {sortKey === "created_at" ? (sortDir === -1 ? "↓" : "↑") : ""}
           </button>
-        )}
+          <button className="btn-secondary btn-sm" onClick={() => handleSort("total_score")}>
+            Score {sortKey === "total_score" ? (sortDir === -1 ? "↓" : "↑") : ""}
+          </button>
+          {checkedArr.length === 2 && (
+            <button className="btn-primary btn-sm" onClick={() => onCompare(checkedArr[0], checkedArr[1])}>
+              Compare selected
+            </button>
+          )}
+        </div>
       </div>
 
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr style={{ borderBottom: "1px solid #1e2130", color: "#64748b", fontSize: 12 }}>
-            <th style={{ width: 24, padding: "6px 4px" }} />
-            <th style={{ textAlign: "left", padding: "6px 8px" }}>Status</th>
-            <th style={{ textAlign: "right", padding: "6px 8px", cursor: "pointer" }}
-                onClick={() => handleSort("total_score")}>
-              Score {sortKey === "total_score" ? (sortDir === -1 ? "↓" : "↑") : ""}
-            </th>
-            <th style={{ textAlign: "left", padding: "6px 8px" }}>Policy</th>
-            <th style={{ textAlign: "left", padding: "6px 8px" }}>Version</th>
-            <th style={{ textAlign: "left", padding: "6px 8px" }}>By</th>
-            <th style={{ textAlign: "left", padding: "6px 8px", cursor: "pointer" }}
-                onClick={() => handleSort("created_at")}>
-              Time {sortKey === "created_at" ? (sortDir === -1 ? "↓" : "↑") : ""}
-            </th>
-            <th style={{ textAlign: "left", padding: "6px 8px" }}>Note</th>
-            <th style={{ width: 32, padding: "6px 4px" }} />
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map(run => (
-            <tr
-              key={run.id}
-              onClick={() => onSelect(run.id)}
-              style={{
-                borderBottom: "1px solid #1a1d27",
-                cursor: "pointer",
-                background: selectedId === run.id ? "#1a1d27" : "transparent",
-              }}
-            >
-              <td style={{ padding: "8px 4px" }} onClick={e => { e.stopPropagation(); toggle(run.id); }}>
-                <input type="checkbox" checked={checked.has(run.id)} readOnly
-                       style={{ width: 14, height: 14, accentColor: "#6366f1" }} />
-              </td>
-              <td style={{ padding: "8px" }}>{statusBadge(run.status)}</td>
-              <td style={{ padding: "8px", textAlign: "right" }}>{scoreBadge(run.total_score)}</td>
-              <td style={{ padding: "8px", color: "#cbd5e1", maxWidth: 160, overflow: "hidden",
-                           textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {run.policy.split(".").pop()}
-              </td>
-              <td style={{ padding: "8px", fontFamily: "monospace", color: "#64748b", fontSize: 12 }}>
-                {shortHash(run.git_hash)}
-              </td>
-              <td style={{ padding: "8px", color: "#64748b" }}>{run.triggered_by}</td>
-              <td style={{ padding: "8px", color: "#64748b", whiteSpace: "nowrap" }}>
-                {relTime(run.created_at)}
-              </td>
-              <td style={{ padding: "8px", color: "#64748b", maxWidth: 120, overflow: "hidden",
-                           textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {run.note || ""}
-              </td>
-              <td style={{ padding: "8px 4px" }}>
-                <button className="btn-danger btn-sm"
-                  onClick={async e => { e.stopPropagation(); await deleteRun(run.id); onDelete(); }}>
-                  ×
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="run-list-grid">
+        {sorted.map((run) => (
+          <div
+            key={run.id}
+            className={`run-card ${selectedId === run.id ? "run-card-selected" : ""}`}
+            onClick={() => onSelect(run.id)}
+          >
+            <div className="run-card-topline">
+              <div className="run-topline-left">
+                <label className="run-select" onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" checked={checked.has(run.id)} onChange={() => toggle(run.id)} />
+                </label>
+                {statusBadge(run.status)}
+                <span className={`verdict-pill ${verdictTone(run.summary_verdict)}`}>{verdictLabel(run.summary_verdict)}</span>
+              </div>
+              <button
+                className="btn-danger btn-sm"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  await deleteRun(run.id);
+                  onDelete();
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="run-card-main">
+              <div className="run-summary-column">
+                <div className="run-policy-name">{run.policy.split(".").pop()}</div>
+                <div className="run-meta-line">
+                  <span className="run-meta-item">{shortHash(run.git_hash)}</span>
+                  <span className="run-meta-item">{run.triggered_by}</span>
+                  <span className="run-meta-item">{relTime(run.created_at)}</span>
+                </div>
+                <div className="run-note">{run.note || "No note"}</div>
+              </div>
+
+              <div className="run-hotspot-column">
+                <div className="run-total-label">Total score</div>
+                <div className="run-total-score">{scoreBadge(run.total_score)}</div>
+                <div className="run-hotspot-title">Failure hotspot</div>
+                <div className={`run-hotspot-text ${verdictTone(run.summary_verdict)}`}>{run.failure_hotspot || "No failure hotspot recorded"}</div>
+              </div>
+
+              <div className="run-trial-grid">
+                {TRIAL_ORDER.map((trialKey) => trialCard(trialKey, run.metrics_summary?.[trialKey]))}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
 
       {runs.length === 0 && (
-        <div style={{ textAlign: "center", color: "#475569", padding: "40px 0" }}>
-          No runs yet. Click <strong>+ New Run</strong> to start.
-        </div>
+        <div className="run-table-empty">No runs yet. Click <strong>▶ Start</strong> to start.</div>
       )}
     </div>
   );

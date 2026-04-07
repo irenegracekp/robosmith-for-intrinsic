@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Run, listRuns, getUsername, setUsername } from "./api";
+import { Run, listRuns, getUsername, setUsername, stopRuns, cleanupRuntime } from "./api";
 import RunTable from "./components/RunTable";
 import TriggerForm from "./components/TriggerForm";
 import RunDetail from "./components/RunDetail";
@@ -14,6 +14,8 @@ export default function App() {
   const [showTrigger, setShowTrigger] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [username, setUsernameState] = useState(getUsername);
+  const [busyAction, setBusyAction] = useState<"stop" | "cleanup" | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const data = await listRuns();
@@ -40,6 +42,30 @@ export default function App() {
     refresh();
   };
 
+  const hasActiveRuns = runs.some((run) => run.status === "pending" || run.status === "running");
+
+  const handleStop = async () => {
+    setBusyAction("stop");
+    try {
+      const result = await stopRuns();
+      setBanner(result.message);
+      await refresh();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCleanup = async () => {
+    setBusyAction("cleanup");
+    try {
+      const result = await cleanupRuntime();
+      setBanner(result.message);
+      await refresh();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   return (
     <div className="app">
       <header className="header">
@@ -50,9 +76,22 @@ export default function App() {
         <div className="header-right">
           <span className="username">👤 {username}</span>
           <button className="btn-secondary" onClick={() => setShowSettings(true)}>⚙ Display</button>
-          <button className="btn-primary" onClick={() => setShowTrigger(true)}>+ New Run</button>
+          <button className="btn-primary" onClick={() => setShowTrigger(true)}>▶ Start</button>
+          <button className="btn-danger" onClick={handleStop} disabled={!hasActiveRuns || busyAction !== null}>
+            {busyAction === "stop" ? "Stopping…" : "■ Stop"}
+          </button>
+          <button className="btn-warning" onClick={handleCleanup} disabled={busyAction !== null}>
+            {busyAction === "cleanup" ? "Cleaning…" : "🧹 Cleanup"}
+          </button>
         </div>
       </header>
+
+      {banner && (
+        <div className="banner">
+          <span>{banner}</span>
+          <button className="modal-close" onClick={() => setBanner(null)}>×</button>
+        </div>
+      )}
 
       <main className="main">
         <div className="left-panel">
@@ -76,7 +115,7 @@ export default function App() {
             <RunDetail runId={selectedId} onClose={() => setSelectedId(null)} />
           ) : (
             <div className="empty-state">
-              <p>Select a run to view details, or click <strong>+ New Run</strong> to start an experiment.</p>
+              <p>Select a run to view details, or click <strong>▶ Start</strong> to start an experiment.</p>
             </div>
           )}
         </div>

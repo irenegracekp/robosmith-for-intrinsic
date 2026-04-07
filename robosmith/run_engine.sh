@@ -15,6 +15,7 @@ fi
 # Display flags from RoboSmith settings
 GAZEBO_GUI_ARG="gazebo_gui:=${SHOW_GAZEBO:-false}"
 RVIZ_ARG="launch_rviz:=${SHOW_RVIZ:-false}"
+GROUND_TRUTH_ARG="ground_truth:=${GROUND_TRUTH:-true}"
 
 exec /usr/bin/docker exec \
     -e "AIC_RESULTS_DIR=$AIC_RESULTS_DIR" \
@@ -24,6 +25,6 @@ exec /usr/bin/docker exec \
     /entrypoint.sh \
     "$GAZEBO_GUI_ARG" \
     "$RVIZ_ARG" \
-    ground_truth:=false \
+    "$GROUND_TRUTH_ARG" \
     start_aic_engine:=true \
     shutdown_on_aic_engine_exit:=true

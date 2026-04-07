@@ -20,12 +20,15 @@ import yaml
 
 from db import get_conn
 
-AIC_REPO = os.path.expanduser("~/instrinsic_challenge/ws_aic/src/aic")
-AIC_RESULTS_BASE = os.path.expanduser("~/aic_results")
-ROBOSMITH_DIR = os.path.join(AIC_REPO, "robosmith")
-RUN_ENGINE_SH = os.path.join(ROBOSMITH_DIR, "run_engine.sh")
-RUN_POLICY_SH = os.path.join(ROBOSMITH_DIR, "run_policy.sh")
+ROBOSMITH_DIR = Path(__file__).resolve().parent
+AIC_REPO = ROBOSMITH_DIR.parent
+AIC_RESULTS_BASE = Path.home() / "aic_results"
+RUN_ENGINE_SH = ROBOSMITH_DIR / "run_engine.sh"
+RUN_POLICY_SH = ROBOSMITH_DIR / "run_policy.sh"
 DOCKER_BIN = "/usr/bin/docker"
+HOST_PROCESS_PATTERN = (
+    "/ws_aic/install|gz sim|rmw_zenohd|ros2 launch aic_bringup|ros2 run rmw_zenoh|rviz2"
+)
 
 # Strip ANSI escape codes from log lines
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[mK]")
@@ -112,6 +115,12 @@ async def _stream_process(proc: asyncio.subprocess.Process, run_id: str, source:
 
 def _cleanup_container():
     """Kill any leftover ROS2/Gazebo/Zenoh processes from previous sessions."""
+    _cleanup_container_processes()
+    _cleanup_host_processes(wait_seconds=15)
+
+
+def _cleanup_container_processes():
+    """Kill leftover container-side processes from previous sessions."""
     # Kill aic_model inside the container — killing 'docker exec' does NOT kill
     # the process it spawned inside the container; it keeps running as an orphan.
     subprocess.run(
@@ -122,13 +131,61 @@ def _cleanup_container():
         [DOCKER_BIN, "exec", "aic_eval", "pkill", "-9", "-f", "pixi"],
         capture_output=True,
     )
-    # Also kill via host pkill in case the container uses host PID namespace
-    subprocess.run(
-        ["sudo", "pkill", "-9", "-f",
-         "/ws_aic/install|gz sim|rmw_zenohd|ros2 launch aic_bringup|ros2 run rmw_zenoh"],
-        capture_output=True,
-    )
-    import time; time.sleep(15)
+
+
+def _cleanup_host_processes(wait_seconds: int = 0):
+    """Kill leftover host-side processes, falling back to non-interactive sudo if needed."""
+    host_pkill_cmd = ["pkill", "-9", "-f", HOST_PROCESS_PATTERN]
+    result = subprocess.run(host_pkill_cmd, capture_output=True)
+    if result.returncode not in (0, 1):
+        subprocess.run(["sudo", "-n", *host_pkill_cmd], capture_output=True)
+    if wait_seconds:
+        import time
+
+        time.sleep(wait_seconds)
+
+
+def _stop_container():
+    subprocess.run([DOCKER_BIN, "stop", "aic_eval"], capture_output=True)
+
+
+def _active_run_ids() -> list[str]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id FROM runs WHERE status IN ('running', 'pending') ORDER BY created_at DESC"
+        ).fetchall()
+    return [row["id"] for row in rows]
+
+
+def _mark_runs_failed(run_ids: list[str], message: str):
+    if not run_ids:
+        return
+
+    with get_conn() as conn:
+        conn.executemany(
+            "UPDATE runs SET status='failed' WHERE id=? AND status IN ('running', 'pending')",
+            [(run_id,) for run_id in run_ids],
+        )
+
+    for run_id in run_ids:
+        _insert_log(run_id, "engine", message)
+
+
+def stop_active_runs() -> list[str]:
+    run_ids = _active_run_ids()
+    _mark_runs_failed(run_ids, "[robosmith] Stop requested by user.")
+    _stop_container()
+    _cleanup_host_processes()
+    return run_ids
+
+
+def cleanup_runtime() -> list[str]:
+    run_ids = _active_run_ids()
+    _mark_runs_failed(run_ids, "[robosmith] Cleanup requested by user.")
+    _stop_container()
+    _cleanup_container_processes()
+    _cleanup_host_processes()
+    return run_ids
 
 
 async def _run_eval(run_id: str, policy: str, params: dict[str, str], results_dir: str):
@@ -152,25 +209,26 @@ async def _run_eval(run_id: str, policy: str, params: dict[str, str], results_di
         **os.environ,
         "SHOW_GAZEBO": "true" if s.get("show_gazebo") else "false",
         "SHOW_RVIZ":   "true" if s.get("show_rviz")   else "false",
+        "GROUND_TRUTH": "true" if s.get("ground_truth", True) else "false",
     }
 
-    # Use shell scripts so the commands run in the same environment as a manual terminal
-    engine_cmd = [RUN_ENGINE_SH, results_dir]
-    policy_cmd = [RUN_POLICY_SH, policy, *extra_ros_args]
-
-    engine_cmd_str = " ".join(engine_cmd)
-    policy_cmd_str = " ".join(policy_cmd)
-
-    with get_conn() as conn:
-        conn.execute(
-            "UPDATE runs SET engine_cmd=?, policy_cmd=? WHERE id=?",
-            (engine_cmd_str, policy_cmd_str, run_id),
-        )
-
-    _insert_log(run_id, "engine", f"[robosmith] Starting engine: {engine_cmd_str}")
-    _insert_log(run_id, "policy", f"[robosmith] Starting policy: {policy_cmd_str}")
-
     try:
+        # Use shell scripts so the commands run in the same environment as a manual terminal
+        engine_cmd = [str(RUN_ENGINE_SH), results_dir]
+        policy_cmd = [str(RUN_POLICY_SH), policy, *extra_ros_args]
+
+        engine_cmd_str = " ".join(engine_cmd)
+        policy_cmd_str = " ".join(policy_cmd)
+
+        with get_conn() as conn:
+            conn.execute(
+                "UPDATE runs SET engine_cmd=?, policy_cmd=? WHERE id=?",
+                (engine_cmd_str, policy_cmd_str, run_id),
+            )
+
+        _insert_log(run_id, "engine", f"[robosmith] Starting engine: {engine_cmd_str}")
+        _insert_log(run_id, "policy", f"[robosmith] Starting policy: {policy_cmd_str}")
+
         engine_proc = await asyncio.create_subprocess_exec(
             *engine_cmd,
             stdout=asyncio.subprocess.PIPE,
@@ -221,7 +279,7 @@ async def _run_eval(run_id: str, policy: str, params: dict[str, str], results_di
 def create_run(policy: str, params: dict, note: Optional[str], triggered_by: str) -> str:
     run_id = str(uuid.uuid4())
     git_hash, git_branch = _git_info()
-    results_dir = os.path.join(AIC_RESULTS_BASE, run_id)
+    results_dir = str(AIC_RESULTS_BASE / run_id)
 
     with get_conn() as conn:
         conn.execute(

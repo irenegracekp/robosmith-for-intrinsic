@@ -15,16 +15,13 @@ def get_conn() -> sqlite3.Connection:
 def init_db():
     with get_conn() as conn:
         conn.executescript("""
-            -- Reset any runs that were left in-flight when the server last stopped
-            UPDATE runs SET status='failed' WHERE status IN ('running', 'pending');
-        """)
-        conn.executescript("""
             CREATE TABLE IF NOT EXISTS settings (
                 key   TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
             INSERT OR IGNORE INTO settings (key, value) VALUES ('show_gazebo', 'false');
             INSERT OR IGNORE INTO settings (key, value) VALUES ('show_rviz', 'false');
+            INSERT OR IGNORE INTO settings (key, value) VALUES ('ground_truth', 'true');
         """)
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS runs (
@@ -66,4 +63,8 @@ def init_db():
                 ts      TEXT NOT NULL,
                 line    TEXT NOT NULL
             );
+        """)
+        conn.executescript("""
+            -- Reset any runs that were left in-flight when the server last stopped
+            UPDATE runs SET status='failed' WHERE status IN ('running', 'pending');
         """)
